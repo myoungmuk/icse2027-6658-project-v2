@@ -1,29 +1,33 @@
-# ICSE 2027 #6658 · R3
+# ICSE 2027 #6658 · R5
 
 **Beyond %Resolved: Reassessing SWE-bench Through Human and LLM Code Review**
 
 Myeongmuk Kang and Geunseok Yang
 
-- [R3 manuscript PDF](manuscript/20261204-v3/icse2027-6658_r3.pdf)
-- [Matching LaTeX source](manuscript/20261204-v3/) · [Source ZIP](manuscript/20261204-v3/icse2027-6658_source_r3.zip)
-- [Single-author review materials](author_review/) · [SHA-256 checksums](SHA256SUMS.txt)
+- [R5 manuscript PDF](manuscript/20261223-v5/icse2027-6658_r5.pdf)
+- [Matching LaTeX source](manuscript/20261223-v5/) · [Source ZIP](manuscript/20261223-v5/icse2027-6658_source_r5.zip)
+- [Original pilot](historical_analysis/data/human_study/) · [SHA-256 checksums](SHA256SUMS.txt)
 
-## Research materials and reanalysis
+## Reproducing R5
 
-| Materials | Where to find them |
-| --- | --- |
-| Original review packets, unadjusted and adjusted prompts, model verdicts, historical results and reanalysis instructions | [Historical analysis](historical_analysis/REPRODUCE.md) |
-| Inputs, frozen prompts, outputs and analysis for the two-model, four-condition factorial experiment (9,624 planned and valid responses) | [Factorial protocol and offline reanalysis](factorial_v21/README.md) · [Raw evidence ZIP](factorial_v21/evidence/factorial_raw_evidence.zip) |
-| Judgments by one author across two rounds of 40 packets each, corresponding to Section IV-E of the manuscript | [Single-author review](author_review/) |
-| Follow-up controls, paired and held-out results, binary-judge adaptations, and technical or historical checks | [Follow-up](nonhuman_followup/README.md) · [Held-out calibration](task_disjoint_calibration/README.md) · [Binary pilots](binary_pilots/) · [Rationale audit](rationale_case_audit/README.md) · [Technical checks](technical_checks/) · [History checks](postmerge_history/) |
+R5 uses the original single-author pilot only. One author reviewed 40 patches across 20 issues, with one agent patch and one developer patch per issue.
 
-Run these checks from the repository root.
+- **Author pilot.** Follow the [review form](historical_analysis/data/human_study/review_form.md) and join [responses_rater1.csv](historical_analysis/data/human_study/responses_rater1.csv) to [key.json](historical_analysis/data/human_study/key.json) by packet identifier. Keep the issue identifier for paired comparisons.
+- **Model reviews.** See the [analysis instructions](historical_analysis/REPRODUCE.md) and [prompt variants](historical_analysis/PROMPTS.md). For the cross-agent comparison, use the paired Qwen-14B column.
+- **Snapshot.** The [archived analysis](https://github.com/myoungmuk/icse2027-6658-project-v2/tree/547f6689e392206c8309c44e37219abe7f9b6dde/historical_analysis) is the version cited in the manuscript.
+
+## Earlier materials
+
+The R3 manuscript and its two-round author review in `author_review/` are retained for historical reference. R5 excludes the second round, other human reviews, the factorial experiment and follow-up experiments. The repository inventory covers both current and historical files.
+
+## Verification
+
+Run these commands from the repository root.
 
 ```sh
 python3 tools/verify_manifest.py
 sha256sum --check SHA256SUMS.txt
 ```
 
-For the factorial analysis, unzip the evidence bundle and follow its offline instructions. Recorded responses support reanalysis. Exact replay of the hosted Claude inference is limited by missing execution metadata.
-
 [Third-party rights notices](historical_analysis/THIRD_PARTY_NOTICES.md) apply to the upstream materials.
+

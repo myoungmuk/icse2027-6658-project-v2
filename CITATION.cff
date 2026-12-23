@@ -1,10 +1,10 @@
 cff-version: 1.2.0
 message: "Please cite the paper and this versioned replication package."
-title: "Beyond %Resolved:Reassessing SWE-bench Through Human and LLM Code Review"
+title: "Beyond %Resolved: Reassessing SWE-bench Through Human and LLM Code Review"
 type: software
-version: "v25c-artifact-r3"
+version: "v25c-artifact-r5"
 repository-code: "https://github.com/myoungmuk/icse2027-6658-project-v2"
-url: "https://github.com/myoungmuk/icse2027-6658-project-v2/tree/v25c-artifact-r3"
+url: "https://github.com/myoungmuk/icse2027-6658-project-v2/tree/main/manuscript/20261223-v5"
 authors:
   - family-names: Kang
     given-names: Myeongmuk
@@ -12,3 +12,4 @@ authors:
   - family-names: Yang
     given-names: Geunseok
     orcid: "https://orcid.org/0000-0001-5677-5129"
+
