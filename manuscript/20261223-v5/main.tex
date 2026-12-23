@@ -1,0 +1,881 @@
+\RequirePackage[T1]{fontenc}
+\documentclass[10pt,conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{balance}
+
+\input{numbers.tex}
+
+\setlength{\tabcolsep}{4pt}
+
+\begin{document}
+
+\title{Beyond \%Resolved: Reassessing SWE-bench Through Human and LLM Code Review}
+
+\author{\IEEEauthorblockN{Myeongmuk Kang and Geunseok Yang\textsuperscript{*}\thanks{\textsuperscript{*}Corresponding author: Geunseok Yang (gsyang@hknu.ac.kr)}}
+\IEEEauthorblockA{Department of Computer Science and Engineering, Hankyong National University\\
+Anseong, Republic of Korea\\
+Email: \{myoungmuk819, gsyang\}@hknu.ac.kr\\
+ORCID: \href{https://orcid.org/0009-0002-5351-0269}{0009-0002-5351-0269} (Kang); \href{https://orcid.org/0000-0001-5677-5129}{0000-0001-5677-5129} (Yang)}}
+\hypersetup{pdftitle={Beyond \%Resolved: Reassessing SWE-bench Through Human and LLM Code Review},
+pdfauthor={Myeongmuk Kang and Geunseok Yang}}
+
+\maketitle
+
+\begin{abstract}
+Passing benchmark tests does not establish that maintainers would merge coding-agent
+patches. We pair test-passing Agentless patches on SWE-bench Lite and Verified
+with developer patches merged for the same issues. We examine three other coding agents
+on Verified. The model review packets omit explicit
+patch-source labels. After adjusting
+test-context disclosure and merge-blocking criteria, Qwen2.5-Coder-14B-AWQ's
+developer-patch rejection rate falls from \strictFalseRejLite{} to \calFalseRejLite{}
+percent on Lite and from \strictFalseRejVerified{} to \calFalseRejVerified{} percent on
+Verified. Calibration and evaluation reused the same tasks. The adjusted prompt asserted
+test passage, as did the original prompt. Across ten open-weight configurations on Verified, agent and
+developer acceptance rates have a Pearson correlation of 0.994. Agreement among five
+adjusted reviewers is low (Fleiss' kappa about 0.02). A hosted reviewer, identified
+retrospectively by an author as Claude Opus~4.8, accepts 164 of 194 agent patches and 191
+of 194 paired developer patches (exact McNemar p-value below 0.001). Its execution snapshot
+remains unverified. The archived failing-patch comparison incorrectly asserted test passage
+and used different tasks, limiting conclusions about discrimination. One author
+reviewed 40 packets from 20 paired tasks in a descriptive pilot.
+The model results characterize how acceptance depends on the reviewer and prompt.
+Validation against maintainer decisions remains necessary for real-world
+mergeability claims.
+\end{abstract}
+
+\begin{IEEEkeywords}
+benchmark validity, code review, coding agents, large language models, LLM-as-a-judge, SWE-bench
+\end{IEEEkeywords}
+
+\section{Introduction}
+The dominant way to evaluate large language model (LLM) coding agents is execution-based:
+SWE-bench~\cite{swebench} frames the task as ``GitHub issue $\rightarrow$ patch'' and
+declares a task \emph{resolved} when the generated patch makes a held-out
+\texttt{FAIL\_TO\_PASS} test pass while preserving \texttt{PASS\_TO\_PASS} tests. The
+leaderboard metric \%Resolved has become the field's primary yardstick.
+
+Maintainers review changes for maintainability, conventions and test coverage~\cite{modernreview}.
+Review automation has also modeled how developers revise code in response to feedback~\cite{tufanoreview}.
+Independent tests have exposed overfitting in automated program repair~\cite{overfitting}.
+Search-based tools such as RSRepair use tests to select repairs~\cite{qirandom}.
+Other work assesses whether test-passing patches implement the intended
+behavior~\cite{patchcorrectness,patchsim}. For multi-file agent patches, review also
+considers scope and regression risk. We ask whether LLMs acting as judges~\cite{llmjudge}
+can provide a validated complement to SWE-bench's execution-based \%Resolved metric~\cite{swebench}.
+
+We operationalize review-based evaluation on test-passing Agentless~\cite{agentless}
+patches from SWE-bench Lite and Verified~\cite{swebench,swebenchverified}. We present each agent patch and its developer-merged gold counterpart in separate review
+packets without explicit patch-source labels.
+Gold acceptance measures agreement with a known historical merge outcome under those
+packet conditions. It does not establish that a gold patch is defect-free or that a new
+reviewer's objection is false. Our measured outcome is \emph{reviewer-specific acceptance},
+which we distinguish from an original maintainer's merge decision throughout the paper.
+
+For Qwen2.5-Coder-14B-AWQ, the naive prompt rejects
+\strictFalseRejLite\%/\strictFalseRejVerified\% of gold patches on Lite/Verified.
+Jointly adjusting test-context disclosure and the blocking criterion increases both agent
+and gold acceptance. Because the historical changes were not ablated under their original pass assertions
+and development inspected the same gold cohort, that comparison establishes neither
+independent generalization nor which change accounts for the observed differences.
+
+The open reviewers show an empirical \emph{validity--discrimination tension}: configurations
+with high historical-gold agreement can also accept most agent patches, while more rejecting
+configurations can disagree with historical gold acceptance. Across five models and two
+prompts, aggregate agent and gold acceptance correlate at $r=0.994$. This correlation does
+not identify a per-patch decision mechanism. A hosted Claude reviewer provides a different
+operating point: \frontAgent\% agent acceptance versus \frontGold\% gold acceptance on
+\frontNpair{} paired tasks ($p\frontMcNemar$). That difference is specific to the archived
+reviewer and rubric; the exact hosted model ID was not logged, and maintainer agreement
+remains unvalidated. Moreover, the failing-patch comparison reused a false test-pass
+assertion, so it supplies no clean confirmation of functional discrimination.
+
+The panel covers Qwen scale, Llama and DeepSeek families, and four coding-agent scaffolds.
+The same coding agent receives different acceptance rates across reviewers.
+One author reviewed $40$ packets from $20$ paired tasks in a descriptive pilot
+(Section~\ref{sec:human}).
+
+\begin{samepage}
+\noindent Our contributions are:
+\begin{itemize}
+\item Paired historical-gold comparisons of reviewer/prompt-dependent acceptance
+(Section~\ref{sec:results}).
+\item A diagnosis of reused calibration tasks, joint prompt changes, different control
+populations and incorrect pass information (Section~\ref{sec:design}).
+\item Cross-model/agent acceptance, paired differences and agreement, without claiming
+maintainer validation (Section~\ref{sec:results}).
+\item Reproducible model-review comparisons based on archived packets, verdicts,
+prompts, schemas and analysis code.
+\end{itemize}
+\end{samepage}
+Control examples and human-guided rubrics have precedents~\cite{cihanreview,hitlpatch}.
+Our contribution is the SWE-bench-specific historical-acceptance comparison and its
+empirical diagnosis, not the first use of calibration or positive controls.
+\emph{AI-assisted drafting in the abstract and introduction}~\cite{openaicodex,claudecode}.
+
+\section{Background}
+\textbf{Execution-based agent evaluation.} SWE-bench~\cite{swebench} scores patches for
+real GitHub issues using held-out failure and regression tests. Verified is a $500$-task
+subset annotated as well-specified and solvable~\cite{swebenchverified}. Scaffolds include Agentless~\cite{agentless},
+SWE-agent~\cite{sweagent}, OpenHands~\cite{wang2024openhands},
+AutoCodeRover~\cite{zhang2024autocoderover}, and the multimodal
+extension~\cite{yang2024swebenchmm}. Benchmark contamination can inflate execution
+scores~\cite{riddell2024contamination}. Our study examines test-passing patches:
+\%Resolved certifies the specified test outcome, rather than a project's acceptance.
+
+\textbf{Anatomy of a SWE-bench task and why it shapes review.} Each SWE-bench task bundles an
+issue (the natural-language \texttt{problem\_statement}), a base commit, the developer's merged
+code change (the \emph{gold} \texttt{patch}), and a \texttt{test\_patch} adding or modifying tests. The harness separately
+identifies \texttt{FAIL\_TO\_PASS} and \texttt{PASS\_TO\_PASS} test cases.
+
+At evaluation time the candidate is assessed using held-out test information supplied by
+the benchmark harness. Our review packets contain the candidate source diff and issue
+statement, without the held-out test patch. Thus the reviewer lacks the
+continuous-integration output and discussion of a full pull request. Both agent and gold packets omit the
+held-out tests. An ``insufficient tests'' concern may consequently reflect the review format;
+its frequency alone does not establish whether a particular objection is justified.
+\emph{AI-assisted drafting}~\cite{openaicodex,claudecode}.
+
+\section{Our Approach}
+\label{sec:design}
+
+We first fix public predictions and official resolved labels, then render paired agent/gold
+review packets, collect structured reviewer decisions, and measure acceptance relative to
+historical gold outcomes. We also examine archived reviews of harness-failing patches,
+whose incorrect test-pass instruction is documented explicitly below. The shared packet format omits explicit source labels but retains cues in diff formatting
+and coding style. Other limitations include task familiarity, missing context, and
+calibration-data reuse.
+\emph{AI-assisted drafting}~\cite{openaicodex,claudecode}.
+
+\begin{table*}[t]
+\centering
+\caption{How to read the original review conditions. Each review concerns one patch. Pairing takes place during analysis.}
+\label{tab:design}
+\small
+\begin{tabular}{@{}p{.185\textwidth}p{.24\textwidth}p{.23\textwidth}p{.285\textwidth}@{}}
+\toprule
+Comparison & Which changes enter? & What does the reviewer see? & What question can the result address? \\
+\midrule
+Agent acceptance & Agent changes on tasks marked resolved by the harness. & One diff and issue. Both prompts state that tests passed. & How often would this reviewer accept a test-passing agent patch from this subset? \\[4pt]
+Paired historical reference & The developer change for each of the same issues. & A separate packet with the same issue and no explicit source label. & Does acceptance differ by source when both changes address the same task? \\[4pt]
+Failing-patch comparison & Non-empty Agentless changes from unresolved Verified tasks. & The adjusted prompt incorrectly states that tests passed. & How did the reviewer respond under that instruction on a different set of tasks? \\[4pt]
+Author pilot & Twenty resolved Verified issues with both patch sources. & Shorter issue and diff excerpts, one patch at a time. & How did one author judge these particular packets under limited context? \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Unit of comparison.} Table~\ref{tab:design} separates the issue,
+the patch and the verdict. For a resolved issue $i$, write $a_i$ for the
+agent change and $g_i$ for the developer change. The reviewer sees
+neither a choice between $a_i$ and $g_i$ nor a request to identify
+which one was merged. It can accept both, decline both, or accept
+only one. A paired comparison uses the two decisions for issue $i$.
+By contrast, agreement between reviewers compares their decisions
+on the very same patch, keeping its source fixed.
+
+These distinctions affect how we read a tie in aggregate acceptance.
+Two reviewers could accept equally many patches while choosing
+different ones. Similarly, equal agent and developer acceptance for a
+single reviewer could reflect agreement on each pair or an equal number
+of disagreements in opposite directions. We report acceptance rates,
+paired tests and agreement measures separately to distinguish these
+possibilities.
+
+\subsection{Research Questions}
+\begin{itemize}
+\item \textbf{RQ1.} Under the specified LLM reviewer, what fraction of test-passing agent
+patches are accepted, and how large is the apparent Resolution--Mergeability gap?
+\item \textbf{RQ2.} How often does the reviewer accept developer-merged gold patches, and how does rubric adjustment change the paired agent--gold comparison?
+\item \textbf{RQ3.} What failure modes do reviewers cite, and how do they shift between naive and
+adjusted review?
+\item \textbf{RQ4.} How much do acceptance decisions agree across reviewer models of
+different scale and family?
+\item \textbf{RQ5.} How do paired agent--gold comparisons vary across coding-agent scaffolds and adjusted reviewers?
+\end{itemize}
+
+\section{Experiments}
+\subsection{Experimental Setup}
+\subsubsection{Data and Test-Passing Labels}
+The analysis uses archived reviews of public predictions.
+We study both standard SWE-bench splits: Lite (\nTotalLite{} tasks) and the human-validated
+Verified (\nTotalVerified{} tasks), each task pairing a GitHub issue with the developer's
+merged fix and a hidden test that encodes the bug. We use the public predictions of Agentless~v1.5~\cite{agentless} on both splits. Reusing these files fixes the candidate patches across reviewers.
+
+\textbf{Label provenance.} We attribute the reused predictions to the official Agentless
+GPT-4o submission by archive identity, not by inferring the model from test outcomes. We pin
+the SWE-bench experiments metadata and result lists to commit
+\href{https://github.com/SWE-bench/experiments/commit/40f164d5b8f1d249bf95a6df8b74b577fd8e519d}{\texttt{40f164d5b8f1}} and the entry
+\texttt{20241028\_agentless-1.5\_gpt4o}. This attribution identifies the public
+submission used as a source. It cannot establish the internal settings of the service that generated a particular patch.
+
+We adopt the official resolved sets, which exactly match the preserved study labels:
+\nResolvedLite{}/\nTotalLite{} resolved on Lite (\pctResolvedLite\%) and
+\nResolvedVerified{}/\nTotalVerified{} on Verified (\pctResolvedVerified\%). Separately,
+archived runs of the official Docker harness on a historical $12$-instance sample agree with
+the adopted Lite labels in all $12$ cases. This sample is a limited execution check, not
+proof of full prediction identity. We did not rerun the complete $800$-task evaluation in the
+archive verification. The main acceptance comparisons concern patches labeled test-passing
+by the corresponding official submission report.
+
+\textbf{Multiple agents.} To test whether our conclusions depend on the choice of agent, we
+additionally study three further scaffolds on Verified, obtained the same way from the public
+submission archive: a weak retrieval baseline (RAG+GPT-4, \%Resolved $2.8$), and two strong
+agentic systems (SWE-agent+Claude-3.5 at $33.6$, OpenHands-CodeAct at $53.0$). With Agentless
+this gives four agents of four distinct designs spanning a $19\times$ range in \%Resolved, with
+resolved labels taken from each entry's official harness report. We evaluate each
+scaffold on its own resolved tasks and pair each patch with the developer patch for
+that issue. A task may appear under more than one scaffold. Differences between
+scaffolds can reflect which issues they resolve as well as the patches they produce.
+
+\subsubsection{Review Packet Construction}
+Each resolved (test-passing) instance yields separate agent and developer-merged packets.
+Each contains the issue statement, repository, base commit, unified diff, and changed-file summary.
+The model sees one patch at a time. We omit explicit source labels, the held-out
+\texttt{test\_patch}, and issue hints. We shuffle packets with a fixed seed and keep source
+labels in a separate analysis key.
+
+Withholding an explicit source field does not remove all clues. A Git
+\texttt{index} line in a diff header, for example, may suggest how a patch was
+produced. We cannot tell whether a reviewer used such cues. We therefore describe
+the labels as withheld rather than assuming that the source was unrecognizable.
+
+\subsubsection{Reviewers and Calibration}
+
+The open-weight panel comprises Qwen2.5-Coder-7B/14B/32B-Instruct (AWQ for 14B/32B),
+Llama-3.1-8B-Instruct, and DeepSeek-Coder-6.7B-Instruct~\cite{qwen25coder}. We use
+family-qualified names Qwen-7B, Qwen-14B, Qwen-32B, Llama-8B, and DeepSeek-6.7B.
+Coding-agent scaffolds generate the candidate patches; these reviewers perform single-pass
+judgment with a fixed JSON schema, so we call them LLM reviewers rather than agentic reviewers. They are not the same systems or tasks. The panel
+provides a scale comparison and two additional families, not a claim to cover the best
+available review systems.
+
+The schema contains a decision (merge, request-changes, or reject), issues with severity and
+failure-mode tags, and self-reported confidence. A verdict counts as accepted only if the
+decision is merge and it has no blocking issue. Confidence is not used by any reported
+metric. The fixed taxonomy names F1 functional incompleteness, F2 regression risk, F3 test
+overfitting, F4 non-minimal change, F5 maintainability, F6 convention mismatch, F7 insufficient
+tests, F8 fragility, F9 API/compatibility, F10 performance, and F11 documentation gaps. These
+are reviewer-reported concerns, not independently adjudicated defects.
+
+\textbf{Rubric adjustment.} The naive prompt asks for rigorous review and already asserts
+that automated tests pass. The adjusted prompt additionally explains that test files are
+intentionally absent and narrows blocking severity to concerns over which the reviewer
+would refuse to merge. Its exact assertions include ``reproduction test ... and ...
+regression test suite have ALREADY been run ... and PASS'', ``absence of test files ...
+must NOT by itself be treated as a problem'', and ``Reserve a `blocking' severity ONLY
+for problems that would genuinely make you refuse to merge.'' The user-prompt heading and
+final reminder also assert a pass. The replication package preserves the complete system
+and user templates in \texttt{PROMPTS.md}, not only these excerpts.
+
+We call the revised configuration \emph{adjusted}; historical artifacts retain
+``calibrated'' as their original label. Here calibration means manual gold-referenced
+rubric adjustment, not
+probability/confidence calibration. According to the preserved development account, the
+adjustment followed inspection of naive gold verdicts from the same cohort later evaluated;
+agent verdicts were not inspected. Only the final rubric was preserved, so the number of
+intermediate revisions and inspected examples is not recoverable. ``High and stable'' gold
+acceptance was a qualitative criterion, not a preset numeric threshold. Excluding agent
+examples does not make rubric development independent of the evaluation tasks, nor exclude
+a calibration-induced reduction of an agent--gold difference. Both prompt changes were
+applied together; we cannot identify their separate contributions.
+
+\textbf{Which instruction changed?}
+The archived templates distinguish a system instruction from the task
+shown with the patch. In the naive condition, the reviewer already
+receives a positive test-status assertion. It is still asked to look for
+quality problems, including insufficient tests. In the adjusted
+condition, the system instruction explains the omission of test files.
+The final reminder also narrows when to report F7: a reviewer can
+still object if the change itself is untestable or if the testing issue
+would prevent a merge. The taxonomy remains available in both
+conditions. An F7 count can therefore fall simply because the
+instruction for applying the label changed.
+
+For example, a source diff without a test file gives the reviewer the
+same visual evidence in both conditions. The adjusted instruction
+supplies an explanation for the omission. It also changes the decision
+the reviewer is asked to make about severity. Comparing the two
+conditions measures the joint change. It does not tell us how a reviewer
+would respond to the explanation alone, or how it would respond if
+given the actual test diff.
+
+\textbf{Subset stability.} We reuse fixed verdicts, sort instance IDs, and assign index
+modulo five to five groups. No rubric is developed with a group held out. For example,
+Qwen-14B gold rejection is $25.3\pm5.5\%$ across these groups and the hosted reviewer's is
+$1.6\pm1.3\%$ (mean and population standard deviation of group percentages). This describes
+within-cohort variation; it is not cross-validation, does not rule out adaptation to gold
+examples, and provides no unseen-task calibration guarantee.
+
+\textbf{Serving and retries.} Open models use a local OpenAI-compatible endpoint.
+The first JSON attempt uses temperature $0.0$ and a $1{,}200$-token limit; up to two
+retries use $0.3$ after errors or unparseable output, rather than uniformly greedy decoding.
+The final valid normalized verdict is retained; remaining parse failures are excluded
+and counted. Normalization caps summaries and each issue description at $600$ characters;
+successful raw text is not retained, limiting rationale audits. For DeepSeek on Verified,
+valid naive agent/gold counts are $190/191$, adjusted counts $191/192$, and failing-patch
+counts $296/302$. Other main configurations have complete $194/194$ agent/gold outputs.
+Fresh inference depends on weights, serving software, hardware and numerical execution;
+temperature zero does not ensure bitwise reproduction.
+
+\textbf{Hosted reviewer identity.} An author retrospectively identifies the model as
+Claude Opus~4.8. The headless Claude Code CLI used the same rubric and a JSON-only
+instruction. The archived command is \texttt{claude -p ... -{}-output-format text}, with no explicit
+\texttt{-{}-model}. Verdict files omit the resolved model ID, snapshot, CLI version, and
+provider decoding settings. The development account places the runs on June 30--July 1,
+2026. Git commits record 388 paired-set and 81 failing-set verdicts by 07:26 and 09:22 UTC
+on July 1, respectively. These are archival times; individual request times remain unverified.
+Released verdicts allow analysis reproduction; exact inference replay requires execution metadata.
+
+\subsubsection{Metrics}
+
+\textbf{Rates and reference outcomes.} \%Resolved is the official execution-based test-pass
+percentage. Review Acceptance among Plausible (RAP) is the accepted fraction of resolved
+agent patches with valid verdicts. Mergeable Resolved Rate (MRR) retains the original name
+for the observed accepted-and-resolved fraction of all benchmark tasks; neither name
+establishes real-world mergeability. The apparent Resolution--Mergeability gap is
+\%Resolved minus MRR, in percentage points.
+Writing $R$ for the officially resolved set, $A_m\subseteq R$ for valid agent verdicts from
+reviewer $m$, and $N$ for all tasks,
+\[
+ \mathrm{RAP}_m=\frac{\sum_{i\in A_m}m(a_i)}{|A_m|},\qquad
+ \mathrm{MRR}^{obs}_m=\frac{\sum_{i\in A_m}m(a_i)}{N}.
+\]
+For complete outputs, $\mathrm{MRR}=|R|\mathrm{RAP}/N$. With parse failures, MRR is only
+the observed accepted fraction; missing outputs are not demonstrated rejections. All rates
+and paired tests report their applicable denominators.
+
+Gold acceptance measures agreement with historical acceptance, and \emph{gold rejection}
+is its complement. The archived term ``false rejection'' uses this historical reference;
+it does not establish that an individual concern was mistaken. \emph{Gold blocking rate}
+is the proportion of valid gold verdicts reporting at least one blocking issue. It differs
+from gold rejection because request-changes and other decisions can lack blocking issues.
+We do not label these objections hallucinations without adjudicating their factual validity.
+
+\textbf{Statistics.} We compare valid paired agent/gold binary verdicts for the same task
+using the two-sided exact McNemar test. It conditions on discordant pairs: gold-only
+acceptance versus agent-only acceptance. Wilson $95\%$ confidence intervals (CIs) describe proportions.
+Non-significance is failure to detect a difference, not evidence of equivalence; tests are
+exploratory and do not establish a universal acceptance threshold. Fleiss' $\kappa$ uses
+the common valid packets across a reviewer panel, and pairwise Cohen's $\kappa$ compares
+two raters. Low chance-corrected agreement need not mean $50\%$ raw agreement. Parse
+failures can change both the evaluated population and the shared paired subset.
+
+\subsubsection{Controls}
+
+For each coding agent, the positive reference consists of developer patches for
+issues the agent resolved. The
+\emph{negative-control} pool contains \negN{} non-empty Agentless patches from $306$
+unresolved Verified instances (four patches were empty). Harness non-resolution can reflect
+failure to satisfy FAIL\_TO\_PASS, regression on PASS\_TO\_PASS, or other recorded harness
+failures; it alone does not identify an unfixed target behavior.
+
+\textbf{Incorrect pass information.} These failing-patch reviews reused the unchanged
+adjusted system prompt, user heading, and reminder asserting that tests passed. This
+assertion was false for the pool. We retain the observed rates as an archived comparison
+under incorrect pass information, not a clean test of discrimination with accurate test
+information. The condition was not independently designed in advance as a stress test, and
+the causal effect of the false assertion was not measured against a corrected condition.
+Positive and negative tasks also have zero overlap, so their rates are not a matched
+correctness contrast.
+
+All five open reviewers were attempted on $302$ packets (DeepSeek yielded $296$ valid
+verdicts). The hosted run stopped during expansion at $81$ completed packets. In the
+preserved shuffled sequence these are positions $1$--$79$ and $81$--$82$; position $80$ is
+absent and its cause is unrecorded. This is an incomplete execution sample, not an exact
+first-$81$ prefix or a prespecified random sample. We report counts and selection limits
+alongside rates, and withdraw claims that this condition validates normal functional
+discrimination or identifies a uniquely valid reviewer.
+
+\subsection{Results}
+\label{sec:results}
+\begin{table*}[t]
+\centering
+\caption{Review-based acceptance under naive vs.\ adjusted reviewers. RAP and
+gold-acceptance are percentages; the naive reviewer rejects nearly all merged code in the headline Qwen-14B setting. Adjusted Qwen comparisons do not detect a paired difference; this is not an equivalence result (exact McNemar $p$). Each row has $n$ valid agent and gold verdicts.}
+\label{tab:main}
+\small
+\input{generated/tables/main_table.tex}
+\end{table*}
+
+\textbf{RQ1 (agent-only apparent gap).} The headline reviewer in this question is
+Qwen2.5-Coder-14B-AWQ, used as an illustrative anchor rather than an optimal or
+representative judge. The scale and family panels bound this reviewer-specific result.
+Its naive prompt accepts \strictRAPLite\% of resolved Lite patches
+and \strictRAPVerified\% on Verified. Relative to official \%Resolved, the corresponding
+observed gaps are \strictGapLite{} and \strictGapVerified{} percentage points
+(Table~\ref{tab:main}). These numbers describe the chosen reviewer, without yet showing
+that a maintainer would reject those patches.
+
+\textbf{RQ2 (historical-gold comparison).} The same naive Qwen-14B reviewer rejects
+\strictFalseRejLite\% of gold patches on Lite and \strictFalseRejVerified\% on Verified.
+After joint rubric adjustment, gold acceptance rises to
+\calGoldMergeLite\%/\calGoldMergeVerified\%, while agent acceptance rises to
+\calRAPLite\%/\calRAPVerified\%. On Lite the latter has a Wilson $95\%$ interval
+$[\calRAPloLite,\calRAPhiLite]$. The adjusted paired comparisons do not detect an
+agent--gold difference ($p=\calMcNemarLite$ Lite, $\calMcNemarVerified$ Verified), but
+only $35$ Verified pairs are discordant. Neither non-significance nor shared movement in
+rates demonstrates equivalent patch quality or an independently validated rubric.
+
+Within the evaluated Qwen family, naive Lite gold rejection rises from
+\strictSevenFalseRejLite\% (7B) to \strictFalseRejLite\% (14B) and
+\strictThirtyTwoFalseRejLite\% (32B). Adjusted rates are
+\calSevenFalseRejLite\%, \calFalseRejLite\%, and \calThirtyTwoFalseRejLite\%, respectively.
+All adjusted Agentless paired comparisons in this scale ladder have $p>0.15$; this does
+not extend to every coding agent or establish that model scale causes stricter judgment.
+
+\textbf{Additional families.} Llama-8B and DeepSeek-6.7B extend the selected panel beyond
+Qwen (Table~\ref{tab:family}). Their naive gold-rejection rates are $84.02\%$ and $80.63\%$,
+falling to $17.53\%$ and $61.98\%$ with adjustment. On Agentless Verified no adjusted open
+reviewer has a paired $p<0.05$; Llama's $p=0.05958$ is close to that descriptive cutoff.
+The valid DeepSeek counts are incomplete and its paired test uses the common tasks,
+reported in the table. These configurations cannot establish generalization to all model
+families or independence from calibration examples.
+
+\begin{table*}[t]
+\centering
+\caption{Cross-family reviewers on Verified. Rates use valid verdicts, and $n_a/n_g/n_p$ gives adjusted agent/gold/paired counts. Non-significant paired comparisons do not establish equivalence.}
+\label{tab:family}
+\small
+\input{generated/tables/family_table.tex}
+\end{table*}
+
+\textbf{Observed validity--discrimination tension.} The highest gold-accepting adjusted
+open reviewers also accept many Agentless patches: Qwen-7B accepts $91.2\%$ of agent patches
+and Llama-8B $89.2\%$. Qwen-32B and DeepSeek-6.7B reject larger shares of gold as well as
+agent patches. This motivates checking both historical-gold agreement and decision
+sensitivity. We use ``validity--discrimination'' descriptively; there is no prespecified
+gold-acceptance cutoff, no validated functional-discrimination test in the flawed negative
+condition, and no proof that leniency causes a paired null.
+
+For all ten open model/prompt configurations on Verified, agent and gold acceptance lie
+near the diagonal (Fig.~\ref{fig:frontier}): their aggregate correlation is
+$r=\dilemmaR$ and the mean absolute difference is about \dilemmaGap{} points.
+An aggregate association across selected configurations does not show that each reviewer
+uses a single global threshold or lacks instance-level information. It does show that
+interpreting agent acceptance without the accompanying gold reference can conceal large
+reviewer/prompt differences.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{generated/figures/dilemma_frontier.pdf}
+\caption{Verified acceptance for five open reviewers under naive (circles) and adjusted
+(squares) prompts. Their aggregate agent/gold rates correlate at $r=\dilemmaR$; this does
+not establish an instance-level decision rule. The archived Claude CLI result (star;
+snapshot unrecorded) has a larger gold--agent gap in this selected panel.}
+\label{fig:frontier}
+\end{figure}
+
+\textbf{Archived failing-patch comparison.} Table~\ref{tab:ladder} retains the recorded
+acceptance rates while exposing both denominators and the incorrect pass condition. For
+example, Qwen-7B accepts $254/302$ failing candidates under that assertion, versus $169/194$
+gold candidates on different tasks. This is a diagnostic reason to inspect instructions
+and populations before interpreting acceptance. It is not an estimate of the causal effect
+of test status. The hosted reviewer's $43/81$ rate likewise cannot establish that it alone
+passes a clean negative control. Correctly informing the reviewer and comparing suitable
+task populations would be needed to test that claim.
+
+\begin{table}[t]
+\centering
+\caption{Archived adjusted reviews on different gold and failing task sets. Failing-patch
+prompts incorrectly asserted test passage. These rates do not validate discrimination
+under correct test information. $k/n$ denotes accepted/valid verdicts.}
+\label{tab:ladder}
+\footnotesize
+\resizebox{\columnwidth}{!}{\input{generated/tables/negative_table.tex}}
+\end{table}
+
+\textbf{Hosted reviewer paired comparison.} On all $194$ Agentless Verified paired tasks,
+the archived Claude CLI reviewer accepts $164/194$ agent and $191/194$ gold patches.
+There are $29$ gold-only and $2$ agent-only accepted pairs (two-sided exact McNemar
+$p\approx4.63\times10^{-7}$). The paired acceptance difference is
+\frontGapPt{} points, with the archived bootstrap $95\%$ interval
+$[\frontGapCIlo,\frontGapCIhi]$. This is a reviewer-specific statistical difference,
+not demonstrated maintainer agreement or functional correctness. It coexists with high
+gold acceptance in this sample, but the exact hosted snapshot is unrecorded and no
+predeclared control threshold was applied. Pairwise agreement with open reviewers ranges
+from approximately $-0.02$ to $0.13$. Maintainer agreement remains
+unvalidated for the hosted reviewer.
+
+Table~\ref{tab:dec}
+reports the schema's decision categories: most non-merge actions are request-changes rather
+than reject. A merge action can still fail the binary acceptance rule if it includes a
+blocking issue, so action percentages need not equal RAP. The distribution alone does not
+establish whether concerns are excessive or justified.
+
+\begin{table}[t]
+\centering
+\caption{Decision distribution under the adjusted reviewers. Non-merge is dominated by
+request-changes rather than reject, and agent and gold distributions track each other.}
+\label{tab:dec}
+\footnotesize
+\input{generated/tables/decisions_table.tex}
+\end{table}
+
+\textbf{RQ3 (cited concerns).} We count reviewer-reported concerns without adjudicating
+their truth. The naive prompt often cites insufficient tests (F7), consistent with the
+omission of held-out tests from packets; the data do not identify that omission as the
+sole cause. After the joint adjustment, F7 is rare in Qwen-14B's non-accepted agent verdicts
+($1$ Lite patch, $0$ Verified patches). Regression risk (F2), fragility (F8), and convention
+mismatch (F6) remain (Table~\ref{tab:tax}). Their factual validity and practical importance
+require separate adjudication.
+
+\begin{table}[t]
+\centering
+\caption{Failure modes cited on non-accepted agent patches under the adjusted
+Qwen-14B reviewer (count of patches flagged, any severity).}
+\label{tab:tax}
+\small
+\input{generated/tables/taxonomy_table.tex}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Adjusted Qwen verdicts on gold. Gold blocking is the share reporting at least one blocking issue, not an adjudicated hallucination rate or the complement of gold acceptance.}
+\label{tab:quality}
+\footnotesize
+\resizebox{\columnwidth}{!}{\input{generated/tables/quality_table.tex}}
+\end{table}
+
+Table~\ref{tab:quality} distinguishes gold rejection from gold blocking. On Lite, Qwen-14B
+rejects $26/96$ gold patches but reports blocking issues on only $3/96$. Across the adjusted
+Qwen models and splits, gold blocking is $3$--$8\%$. A non-accepting decision can therefore
+occur without a blocking label. These counts concern schema outputs, not whether the
+underlying rationale is fabricated or a maintainer considered it.
+
+\textbf{RQ4 (reviewer agreement).} Fleiss' $\kappa$ for the three adjusted Qwen models is
+\fleissAllLite{} on all Lite packets and \fleissAllVerified{} on Verified. Adding Llama and
+DeepSeek gives approximately $0.02$ on common valid Verified packets
+(Table~\ref{tab:agree}). Thus model selection changes individual review decisions as well
+as aggregate rates. A low $\kappa$ indicates weak chance-corrected agreement in the tested panel;
+it neither identifies which reviewer is correct nor validates the benchmark's historical
+reference as an oracle.
+
+\begin{table}[t]
+\centering
+\caption{Inter-reviewer agreement (Fleiss' $\kappa$) on common valid packets. The five-reviewer panel includes Qwen, Llama, and DeepSeek; $a/g$ denote agent/gold.}
+\label{tab:agree}
+\small
+\input{generated/tables/agreement_table.tex}
+\end{table}
+
+\textbf{RQ5 (coding-agent scaffolds).} We compare the adjusted Qwen panel on RAG+GPT-4
+($14$ resolved tasks), SWE-agent+Claude-3.5 ($168$), Agentless+GPT-4o ($194$), and
+OpenHands-CodeAct ($265$), each against gold on the same tasks (Table~\ref{tab:agents}).
+The $2.8$--$53.0\%$ figures are official execution-based \%Resolved, not reviewer scores.
+Qwen-14B does not detect a paired difference for any scaffold ($p=1.0$, $0.5601$,
+$0.4996$, and $0.3891$). The paired tests in this comparison concern Qwen-14B.
+The observed agent acceptance rates for Qwen-32B range from $29.8\%$ on
+OpenHands to $57.7\%$ on Agentless. We cannot extend a finding for Qwen-14B
+to all reviewers. The RAG baseline contributes only $14$ resolved tasks, so even
+a large difference could be difficult to detect. The exercise compares each agent
+with its own historical reference, without ranking scaffolds by expected maintainer approval.
+
+\begin{table*}[t]
+\centering
+\caption{Verified results by coding agent. RAP is the percentage of resolved patches accepted by each adjusted Qwen reviewer. The final column compares Qwen-14B agent and developer decisions for the same issues.}
+\label{tab:agents}
+\small
+\input{generated/tables/agents_table.tex}
+\end{table*}
+
+\subsection{Qualitative Analysis of Review Objections}
+\label{sec:qual}
+The examples below come from the original review of developer patches by the
+naive Qwen-32B configuration. They illustrate how a reviewer can raise a
+reasonable question and still disagree with the recorded merge decision.
+They do not estimate how often the reviewer was right.
+
+\textbf{Missing evidence in the packet.}
+In \texttt{django-10914}, the developer changed the default permission for
+uploaded files. The reviewer asked for test coverage of the default across
+operating systems and treated its absence as a reason to block the patch.
+A reader of the source diff can observe that the packet contains no such
+tests. That observation alone cannot establish whether tests accompanied
+the original change or whether they covered the platforms in question.
+The packet construction matters because SWE-bench separates the test
+changes from the candidate diff. Even a truthful statement that the
+benchmark tests passed would not tell the reviewer which platforms were
+covered.
+
+\textbf{A possible regression.}
+In \texttt{django-13964}, the reviewer questioned whether
+\texttt{field.empty\_values} might contain values other than
+\texttt{None}. That concern has a different evidential basis. Resolving it
+requires knowing which field configurations can reach the changed branch,
+which inputs they admit, and what behavior the project promises for those
+inputs. A historical merge documents the project's action. It does not
+show that a maintainer considered this particular objection and dismissed
+it, or that the predicted regression was impossible.
+
+\textbf{Interpreting the tags.}
+The first objection concerns test evidence (F7), while the second raises
+regression risk (F2). A change in the rubric can alter the weight attached
+to a missing test without supplying the missing evidence. Likewise, a
+reviewer can mention a regression risk but still recommend merging. We
+therefore keep the issue category, severity and decision distinct.
+Table~\ref{tab:tax} describes the concerns reviewers recorded. Verifying a
+concern would require evidence beyond its category or the fact of a merge.
+
+\subsection{Author Review}
+\label{sec:human}
+\textbf{Pilot (40 packets).} Before paper acceptance, author Myeongmuk Kang, a
+non-independent rater, reviewed $40$ packets with no explicit patch-source labels from $20$
+Agentless Verified paired tasks (sorted IDs shuffled with \texttt{Random(7)}), with issues truncated to
+$1{,}800$ characters and diffs to $9{,}000$, versus $6{,}000$ and $24{,}000$ for LLM reviewers, so a
+shared rubric did not mean identical input context. Review experience was not recorded at
+the time; retrospectively, the rater reports code/data correctness checks in the rater's own
+research and no recalled experience modifying others' code, so professional review expertise
+is not established.
+
+\textbf{Instructions and decisions.} The form asked the author to
+consider whether the change resolved the issue without clear
+correctness, regression or compatibility problems. It said that
+reproduction and regression tests had passed, that test files were
+intentionally omitted, and that minor style issues should not block a
+merge. Each packet required a decision and a separate blocking flag.
+A note was optional. The form allowed a request for changes without
+rejecting the approach. For comparison with the models, only a
+merge decision without a blocking flag counted as acceptance.
+
+The form instructed the author to leave the source key unopened
+until completing the review. This procedural instruction is weaker
+than isolating an independent reviewer from the benchmark. An
+author familiar with the study could recognize an issue or a change
+even without consulting the key during a review.
+
+\textbf{Pilot results.} The rater accepted $15/20$ agent and $13/20$
+gold packets (paired $p=0.75$; $\kappa=0.167$ with the hosted reviewer). The observed difference amounts to two accepted patches across
+the two sets of twenty. The paired test concerns the direction of
+disagreement within issues. It cannot establish whether this author
+would reach the same verdict on a second reading.
+
+The original pilot also compared the author's binary decisions with the
+five adjusted open reviewers. Pairwise Cohen's $\kappa$ ranged from
+$-0.22$ to $0.07$. These values refer to agreement with this author on
+these packets. Two patches per issue share context, and there are only
+$20$ paired issues. The pilot has little power to detect a difference
+between patch sources. With one human reviewer, it cannot estimate
+agreement among human reviewers or establish how maintainers would act.
+The open reviewers' agreement with one another in Table~\ref{tab:agree}
+addresses a different question.
+
+\emph{AI-assisted drafting}~\cite{openaicodex,claudecode}.
+
+\section{Discussion}
+\label{sec:discussion}
+\subsection{Interpretation and Diagnostic Guidance}
+\textbf{An acceptance rate needs a reference.} Gold outcomes offer a known historical
+decision against which a reviewer can be compared cheaply, but not a defect-free truth
+label. A worked example shows why the reference matters: on Lite the naive Qwen-14B
+accepts $6/96$ agent patches and $5/96$ gold patches. The adjusted configuration accepts
+$68/96$ and $70/96$, respectively. Reading only the agent column would suggest a large
+change in patch quality even though the candidate patches are unchanged. The comparison
+instead shows sensitivity to the assembled review configuration. It does not isolate
+which prompt change caused that sensitivity. The diagnostic decision is to withhold
+a mergeability interpretation for both configurations: historical-gold disagreement
+limits the naive judge, while reused development tasks and the flawed failing-patch
+condition leave the adjusted judge unvalidated. Higher acceptance alone is insufficient.
+
+\textbf{Separate the three questions.} Historical-gold agreement, sensitivity to functional
+failure, and agreement with present-day maintainers are different outcomes. The paired
+hosted result measures agent and developer acceptance under one reviewer configuration.
+Assessing functional discrimination requires controls with accurate test-status information.
+The archived controls and the paired hosted result leave actual merge-decision support
+unvalidated.
+
+\textbf{A diagnostic protocol.} Future benchmark studies can (1) document source-blinded
+packet contents and truthful test-status information, (2) report historical-gold acceptance
+alongside agent acceptance, (3) develop rubrics using tasks separate from evaluation,
+(4) introduce appropriate failing-patch controls with explicit task selection and accurate
+instructions, (5) report valid counts, paired differences, missingness, and multiple-reviewer
+agreement, and (6) obtain independent maintainer validation before making practical merge
+recommendations. This is benchmark-design guidance, not a validated decision aid or a
+universal numeric pass/fail rule. Our study demonstrates the need for these distinctions;
+it does not claim to have completed every step.
+
+\textbf{Selecting a positive control.}
+A benchmark designer who wants to interpret an agent's score has a reason
+to select developer changes from that agent's resolved issues: this keeps
+the issue mix constant within the comparison. A designer who wants to
+characterize a reviewer independently of any agent would instead need
+a common reference set chosen without using an agent's test outcomes.
+Our paired subsets answer the first question. A high rate on them
+cannot be extrapolated to every issue on a split. In particular, a
+reviewer evaluated on RAG's small resolved subset faces a different
+mix of projects and tasks from one evaluated on OpenHands' subset.
+
+\textbf{Why an unresolved patch needs a different comparison.}
+For a failing change on issue $j$, the corresponding developer change
+on $j$ would provide a same-issue reference. The original comparison
+uses developer changes on the resolved issues instead. A difference
+between the two rates can therefore reflect how difficult the two sets
+of issues are to review. Even replacing the developer set with matched
+issues would leave the erroneous statement about passing tests in
+place. Conversely, correcting the instruction alone would leave the
+task populations unmatched. Both choices matter for a future
+evaluation. The observed rates cannot tell us what either correction
+would have changed.
+
+\textbf{Scope of the observed tension.} Aggregate correlation and low agreement
+show reviewer dependence. They cannot identify a single mechanism for
+leniency. The hosted result also shows that a null finding for one panel
+does not carry over to every configuration. Training histories,
+quantization and serving settings complicate comparisons by model size.
+
+\textbf{What a maintainer would still need.}
+A benchmark verdict leaves two practical questions unanswered. First,
+can a reviewer point to a reproducible defect? A statement about an
+unsupported input needs a path from that input to the changed code
+and a specification of the expected result. Second, would the project
+require a fix before merging? The answer can depend on whether the
+input is supported, how serious the consequence would be, and whether
+an existing check catches it. In the example involving
+\texttt{field.empty\_values}, even a plausible explanation of how the field
+could admit another value does not settle the project's compatibility
+policy. A single binary label collapses both judgments.
+
+The distinction affects the intended use of a review system. A
+suggestion that points a maintainer to a relevant branch may be useful
+even if the maintainer would merge the patch unchanged. The same
+suggestion, treated as an automatic veto, could delay a sound fix.
+Our acceptance rates measure neither time saved by suggestions nor the
+cost of an incorrect veto. Measuring either would require observing
+review activity in the project.
+
+\textbf{Analysis reproduction versus fresh inference.} Stored verdicts regenerate
+analyses, not inference. The missing hosted snapshot prevents exact replay. Computation
+does not establish independent adjudication or recover execution metadata.
+
+\subsection{Threats to Validity}
+\textbf{Construct.} Historical merges can contain defects and depend on pull-request
+context, continuous integration, plans and social factors absent from packets. Binary labels
+record reviewer decisions. We have no independent adjudication of the objections
+or estimate of subsequent defect incidence. The author pilot reflects one evaluator's judgments on
+selected tasks. Possible prior exposure and shorter review inputs limit comparisons
+with the model reviews.
+
+\textbf{Internal.} Development reused evaluation gold; intermediate rubrics,
+inspected IDs and iteration count were lost. Fixed-verdict subsets establish no
+task independence. Historical joint changes were not separated under the original pass assertions.
+False pass assertions
+and different negative/positive populations invalidate the intended discrimination
+control. The hosted $81$-packet sample also has an unexplained missing position.
+
+\textbf{Contamination and blinding.} Agents/reviewers may recognize public issues,
+states or fixes. Source masking excludes no pretraining exposure; its direction
+and magnitude remain unknown. Equal aggregate rates cannot rule out recognition.
+Recognition could make a generated patch resemble the developer fix,
+or make a reviewer more receptive to a familiar change. Conversely, a
+reviewer familiar with a different revision of the repository might
+expect behavior that the benchmark's base commit does not implement.
+A source label is unnecessary for either effect. We lack the training
+inventories and task-level exposure records needed to distinguish these
+possibilities. This uncertainty about training exposure is separate from
+the known use of gold verdicts to revise the rubric.
+
+\textbf{External.} Selected Python tasks, four scaffolds, five open reviewers and
+one hosted reviewer with an unverified snapshot cover limited methods and languages.
+The positive controls cover resolved subsets. RAG's $14$ tasks justify no broad weak-agent claim. Industrial effort
+and deployment effects are unmeasured.
+
+\textbf{Statistical and computational.} Tests are exploratory on valid complete
+pairs. Parsing, normalization and higher-temperature retry effects were not
+isolated. Wilson intervals assume binomial sampling; correlations are descriptive.
+Non-significance is not equivalence, and disagreement identifies no correct rater.
+Serving and numerical dependencies and the unverified hosted snapshot limit exact replay.
+\emph{AI-assisted drafting}~\cite{openaicodex,claudecode}.
+
+\section{Related Work}
+\textbf{Execution and patch correctness.} Independent tests can expose repair
+overfitting~\cite{overfitting}. GenProg~\cite{legoues2012genprog} and RSRepair~\cite{qirandom}
+search for patches. Defects4J provides real faults and tests~\cite{just2014defects4j}.
+Studies of AlphaRepair~\cite{xia2022alpharepair} and code language models for
+repair~\cite{jiang2023impact} compare test-passing patches with developer fixes for equivalence.
+Other assessments use behavioral or learned evidence~\cite{patchcorrectness,patchsim}.
+
+\textbf{Human-guided assessment.} Shi et al.~\cite{hitlpatch} use human-refined
+per-bug rubrics and compare LLM judgments with human consensus. Cihan et al.~\cite{cihanreview}
+assess 492 generated and 164 canonical HumanEval solutions. Historical merges record
+decisions made in the original repositories. Shi's consensus labels assess patch
+validity under a rubric. Our comparison instead asks how often the same
+reviewer accepts changes that a project already merged when it sees the
+limited information available in a benchmark packet. This distinction
+matters when a solution satisfies a task specification but a reviewer
+objects to the scope, interface or maintainability of the change.
+
+\textbf{Review automation.} Industrial review includes design, conventions, and knowledge
+transfer~\cite{modernreview,bacchelli2013review,rigby2013convergent}.
+Tufano et al.~\cite{tufanoreview} and prompting/fine-tuning comparisons~\cite{promptreview}
+study comments and revisions. LLaMA-Reviewer~\cite{llamareviewer} predicts review necessity.
+RovoDev~\cite{rovodev} checks the factual correctness of generated comments with an LLM
+and uses ModernBERT to predict whether developers can act on them. These outcomes differ
+from historical patch acceptance. For example, a reviewer may correctly
+recommend a clearer name while still accepting the change. Conversely,
+a request to revise a patch need not identify a functional error.
+These distinctions motivate our separate reporting of concerns,
+decisions and blocking labels.
+
+\textbf{Judge reliability.} In text evaluation, LLM judges can favor longer responses~\cite{llmjudge},
+responses in particular positions~\cite{wang2024fair}, or their own generations~\cite{panickssery2024selfpref}.
+We present each patch separately and pair decisions by issue for paired analyses.
+Our SWE-bench analysis uses historical gold, cross-agent comparisons, and reviewer agreement,
+with calibration reuse and flawed archived negative inputs limiting the claims.
+\emph{AI-assisted drafting}~\cite{openaicodex,claudecode}.
+
+\section{Conclusion}
+On SWE-bench, two review configurations can assign very different acceptance
+rates to identical patches. For Agentless on Lite, the apparent gap between
+test resolution and review acceptance narrows when Qwen-14B changes its
+rubric. Acceptance of historical developer patches rises at the same time.
+A benchmark reader needs both observations to interpret the change.
+
+The original controls have limits. Rubric development reused developer
+examples, and reviews of failing patches incorrectly asserted that tests
+had passed. The hosted reviewer accepted more developer than agent patches in the paired
+comparison, but its execution snapshot remains unverified. The single-author
+pilot cannot validate a reviewer for use in a project. A claim about actual
+merge decisions would require independent evidence from maintainers.
+\emph{AI-assisted drafting}~\cite{openaicodex,claudecode}.
+
+\section*{Data and Artifact Availability}
+The public repository for this paper is
+\href{https://github.com/myoungmuk/icse2027-6658-project-v2/tree/547f6689e392206c8309c44e37219abe7f9b6dde/historical_analysis}{\texttt{myoungmuk/icse2027-6658-project-v2}} on GitHub.
+The link points to the \texttt{historical\_analysis} directory
+at commit \texttt{547f6689e392}. This directory contains the original
+packets, prompt templates, stored decisions and analysis code.
+
+\textbf{Model reviews.} Start with \texttt{REPRODUCE.md} in that
+directory. Its analysis script reads the saved verdicts. The archive
+calls the adjusted configuration calibrated. In \texttt{PROMPTS.md},
+compare the two system instructions and the final reminder when
+interpreting the reported rates. For the cross-agent test in
+Table~\ref{tab:agents}, use the paired Qwen-14B column. The public
+archive contains other analyses outside the scope of this paper.
+
+\textbf{Author pilot.} Under \path{data/human_study}, the file
+\texttt{review\_form.md} gives the instructions and review order.
+Join \texttt{responses\_rater1.csv} to \texttt{key.json} by packet
+identifier, retaining the issue identifier for pairing. This yields the
+$40$ judgments in Section~\ref{sec:human}. Other author-review files
+in the repository are not inputs to this analysis.
+\emph{AI-assisted drafting}~\cite{openaicodex,claudecode}.
+
+\section*{Acknowledgment}
+OpenAI Codex~\cite{openaicodex} and Anthropic Claude Code with Claude Opus
+models~\cite{claudecode} assisted with text drafting and revision in all sections, analysis,
+figures, reference checks and implementation. The archived hosted reviewer studied in
+Section~\ref{sec:results} is a separate, evaluated use of a Claude model. The authors
+are responsible for all claims and the final manuscript.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
