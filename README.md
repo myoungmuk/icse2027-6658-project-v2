@@ -18,7 +18,7 @@ R5 uses the original single-author pilot only. One author reviewed 40 patches ac
 
 ## Earlier materials
 
-The R3 manuscript and its two-round author review in `author_review/` are retained for historical reference. R5 excludes the second round, other human reviews, the factorial experiment and follow-up experiments. The repository inventory covers both current and historical files.
+The R3 manuscript is retained for historical reference. The two-round author review was removed from the current branch and remains in Git history. R5 excludes the second round, other human reviews, the factorial experiment and follow-up experiments. The repository inventory covers both current and historical files.
 
 ## Verification
 

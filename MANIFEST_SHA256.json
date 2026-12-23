@@ -18,8 +18,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "bf275d9cfef4f52b1f802241868ccc55304408b7143ecc1bdd9601f7398e2a65",
-      "size": 1873
+      "sha256": "9be5cb36d0db64b764b5924ad046d09b7ee97b7c010dfa1c59ffeee1164d1fb4",
+      "size": 1912
     },
     {
       "path": "SHA256SUMS.txt",
@@ -35,16 +35,6 @@
       "path": "analysis_supplement_v6/paired_controls_and_rationale_examples.json",
       "sha256": "220a30f2058f1461b03dfa663300f5abf05a2abd9dce12ea240ceb40b29197dc",
       "size": 31355
-    },
-    {
-      "path": "author_review/README.md",
-      "sha256": "d2f6dbd7a27ae170778ac692ac93118cd02163f755f633247b600aff721173bd",
-      "size": 1136
-    },
-    {
-      "path": "author_review/author_review_verdicts.csv",
-      "sha256": "43419522b1a213d2c30d1ea3bb9663e00442eea7f478e6e3e172dd8b0cbcb053",
-      "size": 5419
     },
     {
       "path": "bibliography/ADDITIONAL_VERIFICATION_V5.json",
