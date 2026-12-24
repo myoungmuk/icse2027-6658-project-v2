@@ -242,10 +242,11 @@ The model sees one patch at a time. We omit explicit source labels, the held-out
 \texttt{test\_patch}, and issue hints. We shuffle packets with a fixed seed and keep source
 labels in a separate analysis key.
 
-Withholding an explicit source field does not remove all clues. A Git
-\texttt{index} line in a diff header, for example, may suggest how a patch was
-produced. We cannot tell whether a reviewer used such cues. We therefore describe
-the labels as withheld rather than assuming that the source was unrecognizable.
+In the archived Agentless pairs, the first file's diff header contained a Git
+\texttt{index} line in every agent patch (96/96 on Lite and 194/194 on Verified)
+and in no paired developer patch (0/96 and 0/194, respectively). Thus this cue
+perfectly separated the sources in these pairs despite withheld labels.
+We did not test whether reviewers used it.
 
 \subsubsection{Reviewers and Calibration}
 
@@ -847,9 +848,9 @@ merge decisions would require independent evidence from maintainers.
 
 \section*{Data and Artifact Availability}
 The public repository for this paper is
-\href{https://github.com/myoungmuk/icse2027-6658-project-v2/tree/547f6689e392206c8309c44e37219abe7f9b6dde/historical_analysis}{\texttt{myoungmuk/icse2027-6658-project-v2}} on GitHub.
+\href{https://github.com/myoungmuk/icse2027-6658-project-v2/tree/v25c-artifact-r5/historical_analysis}{\texttt{myoungmuk/icse2027-6658-project-v2}} on GitHub.
 The link points to the \texttt{historical\_analysis} directory
-at commit \texttt{547f6689e392}. This directory contains the original
+in release \texttt{v25c-artifact-r5}. This directory contains the original
 packets, prompt templates, stored decisions and analysis code.
 
 \textbf{Model reviews.} Start with \texttt{REPRODUCE.md} in that
