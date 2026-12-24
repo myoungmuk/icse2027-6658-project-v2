@@ -14,11 +14,15 @@ R5 uses the original single-author pilot only. One author reviewed 40 patches ac
 
 - **Author pilot.** Follow the [review form](historical_analysis/data/human_study/review_form.md) and join [responses_rater1.csv](historical_analysis/data/human_study/responses_rater1.csv) to [key.json](historical_analysis/data/human_study/key.json) by packet identifier. Keep the issue identifier for paired comparisons.
 - **Model reviews.** See the [analysis instructions](historical_analysis/REPRODUCE.md) and [prompt variants](historical_analysis/PROMPTS.md). For the cross-agent comparison, use the paired Qwen-14B column.
-- **Snapshot.** The [archived analysis](https://github.com/myoungmuk/icse2027-6658-project-v2/tree/547f6689e392206c8309c44e37219abe7f9b6dde/historical_analysis) is the version cited in the manuscript.
+- **Snapshot.** The [archived analysis](https://github.com/myoungmuk/icse2027-6658-project-v2/tree/v25c-artifact-r5/historical_analysis) is the version cited in the manuscript.
 
-## Earlier materials
+## Patch provenance
 
-The R3 manuscript is retained for historical reference. The two-round author review was removed from the current branch and remains in Git history. R5 excludes the second round, other human reviews, the factorial experiment and follow-up experiments. The repository inventory covers both current and historical files.
+The first file's Git `index` line distinguished the two sources in every archived Agentless pair. On Lite it appeared in 96/96 agent patches and 0/96 developer patches. On Verified the counts were 194/194 and 0/194. Whether reviewers relied on this cue is unknown.
+
+To check the counts, join `packets.jsonl` to `packets_key.json` on `packet_id` in each [review packet](historical_analysis/data/review_packets/) split. Inspect only the first file header before its first hunk. Count lines starting with `index ` once per patch and group by `candidate_source`.
+
+The original 40 judgments are the only human evaluation in R5. Separate follow-up experiments and other archived analyses are outside the paper's scope.
 
 ## Verification
 
